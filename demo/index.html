@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DeepShield · Portrait benchmark</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fcfbf9;color:#201f1c;font:1rem/1.55 system-ui,sans-serif}header,main{max-width:56rem;margin:auto;padding:1.5rem}header{display:flex;justify-content:space-between;border-bottom:1px solid #ccc}a{color:inherit}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.1}h1{font-size:clamp(2.8rem,7vw,5rem);margin:2rem 0 1rem}section{background:white;border:1px solid #cfcac1;border-radius:1rem;padding:clamp(1rem,4vw,2rem);margin:2rem 0}label{display:block;font-weight:600}select{font:inherit;max-width:100%;padding:.55rem;background:white;border:1px solid #aaa;border-radius:.4rem;margin:.45rem 0}dt{color:#5d5950}dd{margin:0;font-weight:600}dl{display:grid;grid-template-columns:auto 1fr;gap:.4rem 1rem}p{max-width:66ch}
+</style></head><body>
+<header><strong>DeepShield</strong><a href="https://github.com/lapsecoder/DeepShield">Source &amp; local scanner ↗</a></header>
+<main><h1>Can it tell?</h1><p>Explore recorded DeepShield scans from a test of 100 genuine portraits and 100 StyleGAN faces. Pick a case to see how the detector handled it.</p>
+<section><label for="case">Benchmark case</label><select id="case"></select><div aria-live="polite"><h2 id="verdict"></h2><dl><dt>Dataset label</dt><dd id="truth"></dd><dt>Initial score</dt><dd id="initial"></dd><dt>Final score</dt><dd id="final"></dd></dl><p id="outcome"></p></div></section>
+<p><strong>174 correct · 8 wrong · 18 inconclusive</strong> across the 200 app verdicts. Scores measure the detector response on a scale of 0–100. They are uncalibrated.</p><p>To scan your own images privately, <a href="https://github.com/lapsecoder/DeepShield#install-and-run">run DeepShield on your computer</a>.</p></main><script src="cases.js"></script></body></html>
