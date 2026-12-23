@@ -12,7 +12,7 @@ import tiles
 ROOT = Path(__file__).parent
 LIMIT = (4 if os.environ.get('VERCEL') else 10) * 1024**2
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver', *([os.environ.get('VERCEL_URL',''),os.environ.get('VERCEL_PROJECT_PRODUCTION_URL',''),'deepshield-portfolio-demo.vercel.app'] if os.environ.get('VERCEL') else [])])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver', *([os.environ.get('VERCEL_URL',''),os.environ.get('VERCEL_PROJECT_PRODUCTION_URL',''),'deepshield-portfolio-demo.vercel.app','deepshield-lapsecoder.vercel.app'] if os.environ.get('VERCEL') else [])])
 lock = threading.Lock()
 from scorer import verdict, rgb
 from routing import assess, use_detail, compare_jpeg

@@ -2,7 +2,7 @@
 
 A non-commercial image classifier with optional forensic views. Built with React, TypeScript, FastAPI, Pillow and ONNX Runtime CPU. The hosted scanner runs inference on Vercel. The desktop setup runs the same pretrained models locally.
 
-[Open the live scanner](https://deepshield-portfolio-demo.vercel.app). Upload a still JPEG, PNG or WebP up to 4 MiB for server-side analysis. The first scan on a new server instance downloads the pinned model weights and can take longer.
+[Open the live scanner](https://deepshield-lapsecoder.vercel.app). Upload a still JPEG, PNG or WebP up to 4 MiB for server-side analysis. The first scan on a new server instance downloads the pinned model weights and can take longer.
 
 ## Install and run
 
