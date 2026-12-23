@@ -1,3 +1,4 @@
+import os
 import base64, io, threading, time
 from pathlib import Path
 import numpy as np
@@ -9,9 +10,9 @@ from starlette.concurrency import run_in_threadpool
 import tiles
 
 ROOT = Path(__file__).parent
-LIMIT = 10 * 1024**2
+LIMIT = (4 if os.environ.get('VERCEL') else 10) * 1024**2
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver'])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver', *([os.environ.get('VERCEL_URL',''),os.environ.get('VERCEL_PROJECT_PRODUCTION_URL',''),'deepshield-portfolio-demo.vercel.app'] if os.environ.get('VERCEL') else [])])
 lock = threading.Lock()
 from scorer import verdict, rgb
 from routing import assess, use_detail, compare_jpeg
@@ -85,7 +86,7 @@ async def scan(request:Request, explain:str='false'):
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw)+len(chunk)>LIMIT:
-            raise HTTPException(413,'Choose a file under 10 MB.')
+            raise HTTPException(413,f'Choose a file up to {LIMIT // 1024**2} MiB.')
         raw.extend(chunk)
     return await run_in_threadpool(analyze,raw,False if explain=='false' else explain)
 

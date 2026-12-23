@@ -2,6 +2,9 @@
 from pathlib import Path
 from functools import lru_cache
 import hashlib
+import os
+import shutil
+import urllib.request
 import numpy as np
 import onnxruntime as ort
 from PIL import Image
@@ -14,11 +17,26 @@ HASHES={'small':'74176b5850ce8da03f433ac73ca544efdfcc0e50cde430eb1b0e965cbf644e9
 @lru_cache(None)
 def load(key):
     path=ROOT/(key+'.onnx')
+    if os.environ.get('VERCEL') and not path.exists():
+        urls = {
+            'small': 'https://huggingface.co/Tamarillo/ai-image-forensics-guard-small/resolve/83d030b741f9f4ad8a0e1414498d6b4bbce995ac/onnx/model.onnx',
+            's-gehring': 'https://huggingface.co/s-gehring/detectra-openfake/resolve/c84565e5bf8969d95908e12844f551e77ae87105/model.onnx',
+        }
+        path = Path('/tmp') / (HASHES[key] + '.onnx')
+        if not path.exists():
+            partial = path.with_suffix('.part')
+            with urllib.request.urlopen(urls[key], timeout=90) as src, partial.open('wb') as dst:
+                shutil.copyfileobj(src, dst)
+            with partial.open('rb') as f:
+                if hashlib.file_digest(f, 'sha256').hexdigest() != HASHES[key]:
+                    partial.unlink()
+                    raise RuntimeError('Invalid model download')
+            partial.replace(path)
     with path.open('rb') as f:
         if hashlib.file_digest(f,'sha256').hexdigest()!=HASHES[key]:
             raise RuntimeError('Checksum failed for '+key)
     opt=ort.SessionOptions()
-    opt.intra_op_num_threads=4
+    opt.intra_op_num_threads=2 if os.environ.get("VERCEL") else 4
     return ort.InferenceSession(str(path),opt,providers=['CPUExecutionProvider'])
 
 def forward(key,x):

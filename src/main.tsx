@@ -7,6 +7,8 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 
 type Scan={original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[]}
+const hosted = !['localhost','127.0.0.1'].includes(location.hostname)
+const maxMiB = hosted ? 4 : 10
 const key='deepshield.history.v1'
 const pct=(n:number)=>n>.999?'>99.9%':n<.001?'<0.1%':(n*100).toFixed(1)+'%'
 const descriptions:Record<string,string>={
@@ -37,7 +39,7 @@ function App(){
  async function start(file?:File){
   if(!file||busy||panel)return
   reset()
-  if(file.size>10485760){setError('Choose a file up to 10 MB.');return}
+  if(file.size>maxMiB*1024**2){setError('Choose a file up to '+maxMiB+' MiB.');return}
   const id=task.current
   setBusy('Checking the full photo and finer details…')
   try{
@@ -90,7 +92,7 @@ function App(){
  <small>or paste with Ctrl + V</small>
  {error&&<p className="error" role="alert">{error}</p>}
  </section>
- <footer><LockKeyhole size={16}/> Processed on your device</footer>
+ <footer><LockKeyhole size={16}/> {hosted?'Uploads are processed on the server':'Processed on your device'}</footer>
  </main>:<main className="result">
  <div className="actions"><button onClick={reset}><ArrowLeft/>New scan</button><button onClick={()=>window.print()}>Print / Save PDF <ArrowDownToLine/></button></div>
  <div className="views" role="group" aria-label="Forensic views">{['Original',...Object.keys(descriptions)].map(k=><button key={k} disabled={!!busy} aria-pressed={view===k} onClick={()=>inspect(k)}>{k}</button>)}</div>
@@ -122,7 +124,7 @@ function App(){
  </main>}
  <dialog ref={dialog} onClose={()=>setPanel('')} aria-label={panel}><div className="actions"><h2>{panel}</h2><button aria-label="Close" onClick={()=>dialog.current?.close()}><X/></button></div>
  {panel==='History'?<><p>Last 20 results in this browser. Images are never saved to history.</p>{!history.length?<p>No scans yet.</p>:<>{history.map((s,i)=><article key={i}><b>{s.name}</b><small>{s.date} · {s.coverage||'Earlier scan'}</small>{s.verdict}</article>)}<button className="pill" onClick={()=>save([])}>Clear history</button></>}</>:<>
- <p>DeepShield estimates whether a still image was AI-generated. Drop a JPG, PNG or WebP up to 10 MB and 25 megapixels. Processing stays on this computer.</p>
+ <p>DeepShield estimates whether a still image was AI-generated. Drop a JPG, PNG or WebP up to {maxMiB} MiB and 25 megapixels. {hosted ? "Images are uploaded for analysis." : "Processing stays on this computer."}</p>
  <p>Both detectors check the full image. Normally Detectra contributes 60% and Guard Small 40%. For more heavily compressed JPEGs below 384 pixels on both sides, Detectra also checks the center and contributes 90% of the combined score. Expand model and region scores to see how the result changes after JPEG compression.</p>
  <p>Scores above 35% and below 65% are inconclusive. Scores are uncalibrated and can be wrong even near 0% or 100%. The heatmap shows full-frame Detectra sensitivity. For an uncertain initial score, a JPEG second pass contributes 75% of the final score. If the final score switches sides at 50%, the verdict stays inconclusive.</p>
  <p>Never use a scan alone to accuse someone or verify a source. History stores filenames and results locally. Clear it under History.</p>
