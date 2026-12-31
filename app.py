@@ -15,6 +15,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver', *([os.environ.get('VERCEL_URL',''),os.environ.get('VERCEL_PROJECT_PRODUCTION_URL',''),'deepshield-portfolio-demo.vercel.app','deepshield-lapsecoder.vercel.app'] if os.environ.get('VERCEL') else [])])
 lock = threading.Lock()
 from scorer import verdict, rgb
+from reliability import annotate, compressed_portrait_input
 from routing import assess, use_detail, compare_jpeg
 from forensic import detectra_margin as margin, detectra_tensor, load, sigmoid
 
@@ -56,13 +57,14 @@ def maps(im, x, heat=False):
     overlay = Image.blend(small.convert('L').convert('RGB'),colors,.64)
     return dict(Heatmap=encode(overlay))
 
-def analyze(raw, explain=False):
+def analyze(raw, explain=False, portrait=False):
     start = time.perf_counter()
     try:
         with Image.open(io.BytesIO(raw),formats=['JPEG','PNG','WEBP']) as src:
             if src.width*src.height > 25000000 or getattr(src,'is_animated',False):
                 raise HTTPException(422,'Choose a still image up to 25 megapixels.')
             enhance=use_detail(src)
+            compressed = compressed_portrait_input(src)
             fmt = src.format
             meta = {name:str(src.getexif()[tag])[:100] for tag,name in [(271,'Make'),(272,'Camera'),(305,'Software'),(306,'Date')] if tag in src.getexif()}
             im = rgb(src)
@@ -75,12 +77,15 @@ def analyze(raw, explain=False):
             return maps(im,detectra_tensor(im),True)
         if explain=='tiles':
             return diagnostics(im)
-        pred=assess(im,enhance)
+        pred = annotate(
+            assess(im, enhance), portrait=portrait, compressed=compressed,
+            tiny=enhance and max(im.size) <= 128,
+        )
     return dict(**pred,format=fmt,width=im.width,height=im.height,meta=meta,
                 ms=round(1000*(time.perf_counter()-start)))
 
 @app.post('/api/scan')
-async def scan(request:Request, explain:str='false'):
+async def scan(request:Request, explain:str='false', portrait:bool=False):
     if request.headers.get('content-type') != 'application/octet-stream':
         raise HTTPException(415,'Expected an image upload.')
     raw = bytearray()
@@ -88,7 +93,7 @@ async def scan(request:Request, explain:str='false'):
         if len(raw)+len(chunk)>LIMIT:
             raise HTTPException(413,f'Choose a file up to {LIMIT // 1024**2} MiB.')
         raw.extend(chunk)
-    return await run_in_threadpool(analyze,raw,False if explain=='false' else explain)
+    return await run_in_threadpool(analyze, raw, explain, portrait)
 
 app.mount('/',StaticFiles(directory=ROOT/'dist', html=True,check_dir=False))
 

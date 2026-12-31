@@ -6,7 +6,8 @@ import '@fontsource/instrument-serif/latin-400.css'
 import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 
-type Scan={original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[]}
+type Uncertainty = {compressed?:boolean, score:number, labels:string[]}
+type Scan={disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[]}
 const hosted = !['localhost','127.0.0.1'].includes(location.hostname)
 const maxMiB = hosted ? 4 : 10
 const key='deepshield.history.v1'
@@ -16,8 +17,8 @@ const descriptions:Record<string,string>={
  Frequency:'Spatial frequencies of the grayscale image. Bright areas show stronger repeating patterns.',
  Compression:'Differences after JPEG recompression at quality 90, amplified 12×. Edges and texture can stand out in untouched images too.'
 }
-async function send(file:File,explain='false'){
- const r=await fetch('/api/scan?explain='+explain,{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}})
+async function send(file:File,explain='false',portrait=false){
+ const r=await fetch('/api/scan?explain='+explain+'&portrait='+portrait,{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}})
  if(!r.ok)throw Error(r.status===500?'Analysis unavailable. Check the local server.':(await r.json()).detail)
  return r.json()
 }
@@ -26,6 +27,7 @@ function App(){
  const [panel,setPanel]=useState(''),[maps,setMaps]=useState<Record<string,string>>({}),[view,setView]=useState('Original')
  const [history,setHistory]=useState<Scan[]>(()=>{try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}})
  const source=useRef<File|null>(null),input=useRef<HTMLInputElement>(null),dialog=useRef<HTMLDialogElement>(null)
+ const [portrait,setPortrait]=useState(false)
  const task=useRef(0)
  function reset(){
   ++task.current
@@ -43,9 +45,10 @@ function App(){
   const id=task.current
   setBusy('Checking the full photo and finer details…')
   try{
-   const data:Scan=await send(file)
+   const data:Scan=await send(file,'false',portrait)
    if(id!==task.current)return
    const row={...data,coverage:data.original!==undefined?'JPEG second pass · v5':data.enhanced?'JPEG detail · v5':'Full image · v5',name:file.name,date:new Date().toLocaleString()}
+   setPortrait(false)
    source.current=file
    setUrl(URL.createObjectURL(file));setScan(row)
    save([{...row,meta:{}},...history].slice(0,20))
@@ -90,6 +93,10 @@ function App(){
  <input hidden type="file" accept="image/png,image/jpeg,image/webp" ref={input} onChange={e=>{start(e.target.files?.[0]);e.target.value=''}}/>
  <button className="pill" disabled={!!busy} onClick={()=>input.current?.click()}>{busy?<><LoaderCircle className="spin"/>Scanning</>:<>Choose photo <ArrowUpFromLine size={19}/></>}</button>
  <small>or paste with Ctrl + V</small>
+ <label className="portrait-option">
+  <input type="checkbox" checked={portrait} disabled={!!busy} onChange={e=>setPortrait(e.target.checked)}/>
+  This is a portrait · Include experimental calibration
+ </label>
  {error&&<p className="error" role="alert">{error}</p>}
  </section>
  <footer><LockKeyhole size={16}/> {hosted?'Uploads are processed on the server':'Processed on your device'}</footer>
@@ -100,9 +107,17 @@ function App(){
  <div role="status" className="caption">{busy?<><LoaderCircle className="spin"/>{busy}</>:<>{view==='Heatmap'&&<span className="legend"/>}{descriptions[view]}</>}</div>
  <div className="assessment"><div><strong>MODEL ASSESSMENT</strong><h2>{scan.verdict}</h2></div></div>
  <p className="note">{scan.reason || (scan.verdict==='Inconclusive'?'DeepShield could not determine whether this image was AI-generated.':'Experimental result. Real photos can trigger a high score, and a low score cannot verify authenticity.')}</p>
+ {scan.compressionWarning && <p className="note">{scan.compressionWarning}</p>}
  <details onToggle={e=>{if(e.currentTarget.open)void inspectRegions()}}>
  <summary>Model and region scores <Plus/></summary>
  <p>Combined model score: {(scan.ai*100).toFixed(2)} / 100. This score measures the detector response. It does not give the probability that the image is AI-generated.</p>
+ {scan.detectorGap!==undefined && <p>Initial detectors {scan.disagree?'lean in opposite directions':'lean the same way'} · {(scan.detectorGap*100).toFixed(1)} points apart.</p>}
+ {scan.uncertainty && <div className="note">
+ <p>{scan.uncertainty.compressed ? 'Compressed portrait reference' : 'Portrait-calibrated score'} · {(scan.uncertainty.score*100).toFixed(1)} / 100<br/>
+ Prediction set · {scan.uncertainty.labels.join(' or ') || 'Neither label'}</p>
+ {scan.uncertainty.compressed && <p>Compression can hide AI traces. For a better check, scan the original image.</p>}
+ <p>Experimental portrait reference only. The set shows which labels pass a statistical check on real and StyleGAN faces. It can miss the correct label, especially on other image types. The score is not a probability of authenticity.</p>
+ </div>}
  <div className="breakdown">
  <div><strong>MODEL SCORES</strong><small>{scan.enhanced?"JPEG detail pass · 90 / 10":"Full image · 60 / 40"}</small>
  {Object.entries(scan.models).map(([name,n])=><div className="modelrow" key={name}><span>{name}</span><b>{pct(n)}</b><meter min={0} max={1} value={n} aria-label={name}/></div>)}</div>
@@ -126,7 +141,7 @@ function App(){
  {panel==='History'?<><p>Last 20 results in this browser. Images are never saved to history.</p>{!history.length?<p>No scans yet.</p>:<>{history.map((s,i)=><article key={i}><b>{s.name}</b><small>{s.date} · {s.coverage||'Earlier scan'}</small>{s.verdict}</article>)}<button className="pill" onClick={()=>save([])}>Clear history</button></>}</>:<>
  <p>DeepShield estimates whether a still image was AI-generated. Drop a JPG, PNG or WebP up to {maxMiB} MiB and 25 megapixels. {hosted ? "Images are uploaded for analysis." : "Processing stays on this computer."}</p>
  <p>Both detectors check the full image. Normally Detectra contributes 60% and Guard Small 40%. For more heavily compressed JPEGs below 384 pixels on both sides, Detectra also checks the center and contributes 90% of the combined score. Expand model and region scores to see how the result changes after JPEG compression.</p>
- <p>Scores above 35% and below 65% are inconclusive. Scores are uncalibrated and can be wrong even near 0% or 100%. The heatmap shows full-frame Detectra sensitivity. For an uncertain initial score, a JPEG second pass contributes 75% of the final score. If the final score switches sides at 50%, the verdict stays inconclusive.</p>
+ <p>Scores above 35% and below 65% are inconclusive. The raw score is uncalibrated. Select the portrait option before uploading to see the experimental reference under Model and region scores. Small, strongly compressed JPEGs skip this check. The heatmap shows full-frame Detectra sensitivity. For an uncertain initial score, a JPEG second pass contributes 75% of the final score. If the final score switches sides at 50%, the verdict stays inconclusive.</p>
  <p>Never use a scan alone to accuse someone or verify a source. History stores filenames and results locally. Clear it under History.</p>
  <a href="https://huggingface.co/s-gehring/detectra-openfake" target="_blank" rel="noreferrer">Detectra OpenFake by s-gehring · CC BY-NC 4.0</a>
  <p><a href="https://huggingface.co/Tamarillo/ai-image-forensics-guard-small" target="_blank" rel="noreferrer">Guard Small by Tamarillo · Apache 2.0</a></p>

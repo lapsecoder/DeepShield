@@ -9,6 +9,8 @@ header,nav,.actions,summary,.assessment,dl div,footer,.views{display:flex;align-
 header{height:88px;padding:0 5vw;max-width:1800px;margin:auto}
 .brand{font-size:clamp(23px,2.4vw,32px);letter-spacing:-.065em;font-weight:900}
 nav{gap:clamp(20px,3vw,48px)}
+.portrait-option{display:inline-flex;align-items:center;gap:8px;margin:14px 16px 0;font-size:14px;color:var(--muted);cursor:pointer}
+.portrait-option input{accent-color:currentColor}
 .home{min-height:calc(100svh - 88px);display:grid;grid-template-rows:1fr auto;text-align:center}
 section{align-self:center;padding:32px 10px;animation:enter .4s ease}
 .photos{width:clamp(108px,18vh,168px);transition:transform .3s}
