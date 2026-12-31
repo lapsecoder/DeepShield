@@ -25,6 +25,12 @@ Open **http://127.0.0.1:8765** and drop in a still JPEG, PNG or WebP. The app ac
 
 The app combines two pretrained detectors over the whole image. Small compressed JPEGs receive an additional detail pass. Uncertain scores trigger a second scan after JPEG recompression. The results page includes a sensitivity heatmap, frequency spectrum, compression differences and overlapping regional scores. An inconclusive verdict means the detector could not determine the source. A low score cannot verify authenticity.
 
+### Optional portrait check
+
+For a portrait, select **This is a portrait** before choosing, dropping or pasting an image. The option resets after a successful scan. Under **Model and region scores**, compare the detectors and inspect the experimental prediction set. It can contain one label, both labels or neither. The reference score describes a comparison with real and StyleGAN portraits. It cannot establish authenticity.
+
+The scanner uses the original verdict by default. The portrait check requires explicit selection for each image. Strongly compressed small JPEGs skip calibration, and tiny compressed thumbnails stay inconclusive. API callers can opt in with `POST /api/scan?portrait=true`.
+
 ## Evaluation
 
 | Dataset | Binary accuracy at a fixed 0.5 cutoff |
@@ -35,11 +41,26 @@ The app combines two pretrained detectors over the whole image. Small compressed
 
 The portrait test produced 174 correct app verdicts, 8 wrong verdicts and 18 inconclusive results. Binary accuracy counts every image and forces a choice at 0.5. The mixed set is a historical regression benchmark. The artwork benchmark includes repeated views of each artwork. The previous version missed every AI artwork in the 128 px JPEG condition. The app marks strongly compressed thumbnails at that size inconclusive.
 
+These are historical regression results. On a separate [SDXL stress test](benchmarks/SDXL-JPEG35.md) at 256 px and JPEG quality 35, the original detector scored 87.5% and the center-only candidate scored 85%. We retained the original detector.
+
 The [portrait evaluation script](evaluate_faces.py) uses the public test split. To reproduce the two portrait runs in order, install PyArrow and Requests, then run `python evaluate_faces.py` followed by `python evaluate_faces.py --confirm`.
 
 ## Verification
 
-After installing dependencies and building the frontend, install HTTPX for the API tests and run `python -m unittest test_app`.
+For development, run these commands in the activated environment from the repository root. The tests and score replays use local fixtures and saved predictions. Only full image recollection requires model downloads and datasets.
+
+~~~powershell
+python -m pip install -r requirements-dev.txt
+npm.cmd ci
+npm.cmd run build
+python -m unittest discover -v
+python -m evaluation.evaluate_reliability
+python -m evaluation.fit_jpeg
+python -m evaluation.report_selfies
+python -m evaluation.report_sdxl
+~~~
+
+See the [evaluation guide](benchmarks/README.md) for split definitions, calibration assumptions, metrics, collection commands and limitations.
 
 ## Model credits
 
