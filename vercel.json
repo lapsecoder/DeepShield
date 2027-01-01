@@ -1,1 +1,12 @@
-{"framework":null,"buildCommand":"npm run build","outputDirectory":"dist","functions":{"api/scan.py":{"maxDuration":300,"includeFiles":"v3.json"}}}
+{
+  "framework": null,
+  "buildCommand": "npm run build && du -sh .[!.]* * | sort -hr | head -20",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/scan.py": {
+      "maxDuration": 300,
+      "includeFiles": "v3.json",
+      "excludeFiles": "{.cache/**,.npm/**,.npm-cache/**,.uv-cache/**,benchmarks/**,evaluation/**,src/**,dist/**,test_*.py,evaluate_faces.py,work/**,*.md,*.cmd}"
+    }
+  }
+}
