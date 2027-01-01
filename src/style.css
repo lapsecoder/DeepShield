@@ -83,6 +83,7 @@ meter::-webkit-meter-optimum-value{background:#282828}
 .compare p{color:var(--muted);line-height:1.5;margin:8px 0;font-size:14px}
 .preview-stage{display:grid;place-items:center;container-type:size}
 .image-frame,.region-preview{position:relative;overflow:hidden}
+.preview,.region-preview img{background:white}
 .preview,.split-view img,.region-preview img{display:block;width:100%;height:100%;position:absolute;inset:0}
 .split-view,.divider,.split-view input{position:absolute;inset:0}
 .divider{width:2px;background:white;box-shadow:0 0 4px #0008;pointer-events:none}
@@ -94,3 +95,21 @@ meter::-webkit-meter-optimum-value{background:#282828}
 .region-preview{margin:12px auto 0;width:100%}
 .region-preview span{position:absolute;border:2px solid white;box-shadow:0 0 0 1px #1119,0 0 0 100vmax #0008}
 @media print{.compare-controls,.split-view{display:none}}
+
+.evidence{border-left:2px solid var(--line);padding-left:16px;margin:18px 0 28px;line-height:1.45;font-size:15px}
+.evidence p,.evidence ul{margin:6px 0}
+.evidence ul{padding-left:18px}
+.evidence small{font-size:13px;color:var(--muted)}
+@media print{
+ @page{size:A4;margin:14mm}
+ body,.shell{background:white;color:#111}
+ header{height:auto;padding:0;border-bottom:1px solid #999}
+ .brand:after{content:' / Image analysis report · v3';font-size:11pt;letter-spacing:0;font-weight:400}
+ .result{animation:none;margin:8pt auto}
+ .preview-stage{height:68mm}
+ .assessment{margin:10pt 0 4pt}
+ .assessment h2{font-size:24pt}
+ .note,.report p,.evidence,.evidence small{font-size:10pt;line-height:1.3;margin:4pt 0}
+ .report h3{font-size:11pt;margin:10pt 0 4pt;border-top:1px solid #aaa;padding-top:6pt}
+ .report,.evidence{break-inside:avoid}
+}

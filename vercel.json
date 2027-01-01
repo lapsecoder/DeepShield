@@ -1,1 +1,12 @@
-{"framework":null,"buildCommand":"npm run build","outputDirectory":"dist","functions":{"api/scan.py":{"maxDuration":300,"includeFiles":"v3.json"}}}
+{
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/scan.py": {
+      "maxDuration": 300,
+      "includeFiles": "v3.json",
+      "excludeFiles": "{.vercel_python_packages/**,benchmarks/**,evaluation/**,src/**,dist/**,test_*.py,evaluate_faces.py,work/**,*.md,*.cmd}"
+    }
+  }
+}

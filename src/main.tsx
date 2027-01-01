@@ -1,3 +1,4 @@
+import {Evidence,Report} from './Evidence'
 import {Preview,RegionInspector,type RegionBox} from './Inspection'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -8,7 +9,9 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 
 type Uncertainty = {compressed?:boolean, score:number, labels:string[]}
-type Scan={explanation?:string,disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[],regionBoxes?:RegionBox[]}
+export type Scan={
+ digest?:string,credentials?:{status:string,claims?:string[],workflow?:string},limitations?:string[],
+ explanation?:string,disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[],regionBoxes?:RegionBox[]}
 const hosted = !['localhost','127.0.0.1'].includes(location.hostname)
 const maxMiB = hosted ? 4 : 10
 const key='deepshield.history.v1'
@@ -34,12 +37,15 @@ function App(){
  const source=useRef<File|null>(null),input=useRef<HTMLInputElement>(null),dialog=useRef<HTMLDialogElement>(null)
  const [portrait,setPortrait]=useState(false)
  const task=useRef(0)
+ const last=useRef<{key:string,data:Scan}|null>(null)
+ const [reused,setReused]=useState(false)
  function reset(){
   ++task.current
   source.current=null
   setUrl('');setScan(undefined);setError('');setBusy('');setView('Original');setMaps({});setDrag(false)
  }
  function save(rows:Scan[]){
+  if(!rows.length)last.current=null
   setHistory(rows)
   try{localStorage.setItem(key,JSON.stringify(rows))}catch{setError('History could not be saved on this device.')}
  }
@@ -50,13 +56,20 @@ function App(){
   const id=task.current
   setBusy('Checking the full photo and finer details…')
   try{
-   const data:Scan=await send(file,'false',portrait)
+   const digest=crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),
+    byte=>byte.toString(16).padStart(2,'0')).join('') : undefined
    if(id!==task.current)return
-   const row={...data,coverage:data.original!==undefined?'JPEG second pass':data.enhanced?'JPEG detail':'Full image',name:file.name,date:new Date().toLocaleString()}
+   const cacheKey=digest+'-'+portrait
+   const cached=digest && last.current?.key===cacheKey ? last.current.data : undefined
+   const data:Scan=cached ?? await send(file,'false',portrait)
+   if(id!==task.current)return
+   setReused(!!cached)
+   if(digest)last.current={key:cacheKey,data}
+   const row={...data,digest,coverage:data.original!==undefined?'JPEG second pass':data.enhanced?'JPEG detail':'Full image',name:file.name,date:new Date().toLocaleString()}
    setPortrait(false)
    source.current=file
    setUrl(URL.createObjectURL(file));setScan(row)
-   save([{...row,meta:{}},...history].slice(0,20))
+   save([{...row,meta:{},digest:undefined,credentials:undefined},...history].slice(0,20))
   }catch(e){if(id===task.current)setError((e as Error).message)}
   finally{if(id===task.current)setBusy('')}
  }
@@ -106,16 +119,15 @@ function App(){
  </section>
  <footer><LockKeyhole size={16}/> {hosted?'Uploads are processed on the server':'Processed on your device'}</footer>
  </main>:<main className="result">
- <div className="actions"><button onClick={reset}><ArrowLeft/>New scan</button><button onClick={()=>window.print()}>Print / Save PDF <ArrowDownToLine/></button></div>
+ <div className="actions"><button onClick={reset}><ArrowLeft/>New scan</button><button disabled={!!busy} onClick={()=>window.print()}>Print / Save PDF <ArrowDownToLine/></button></div>
  <div className="views" role="group" aria-label="Forensic views">{['Original',...Object.keys(descriptions)].map(k=><button key={k} disabled={!!busy} aria-pressed={view===k} onClick={()=>inspect(k)}>{k}</button>)}</div>
  <Preview key={view} url={url} image={maps[view]||url} view={view}
           name={scan.name} width={scan.width} height={scan.height}/>
  <div role="status" className="caption">{busy?<><LoaderCircle className="spin"/>{busy}</>:<>{view==='Heatmap'&&<span className="legend"/>}{descriptions[view]}</>}</div>
  <div className="assessment"><div><strong>MODEL ASSESSMENT</strong><h2>{scan.verdict}</h2></div></div>
  <p className="note">{scan.explanation || scan.reason || 'Experimental result. A low score cannot verify authenticity.'}</p>
- {scan.uncertainty && scan.verdict!=='Inconclusive' && (scan.uncertainty.labels.length!==1 || scan.uncertainty.labels[0] !== (scan.ai>=.5?'AI':'Human')) &&
-  <p className="note">The experimental portrait check could not confirm this verdict. See Model and region scores.</p>}
- {scan.compressionWarning && <p className="note">{scan.compressionWarning}</p>}
+ {reused && <small>Reused the last matching scan in this tab.</small>}
+ <Evidence scan={scan}/>
  <details>
  <summary>Model and region scores <Plus/></summary>
  <p>Combined score: {(scan.ai*100).toFixed(2)} / 100. A score up to 35 is low and 65 or above is high. This measures model response. It cannot establish the probability of AI generation.</p>
@@ -144,17 +156,17 @@ function App(){
  {scan.regions && <p className="note">Select a score to see the exact crop Detectra checked. The four crops overlap. A high regional score cannot pinpoint an edit or change the verdict.</p>}
  </details>
  <details><summary>Image details <Plus/></summary>
- <dl>{Object.entries({'File':scan.name,'Scanned':scan.date,'Image':scan.format+' · '+scan.width+' × '+scan.height,'Coverage':'Full image','Detectra full frame':pct(scan.full),'Detail pass':scan.detail===null?'Not required':pct(scan.detail),'JPEG 65 comparison':scan.check===undefined?'Run the region check':pct(scan.check),'Scan time':scan.ms+' ms',...scan.meta}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+ <dl>{Object.entries({'File':scan.name,'Scanned':scan.date,'Image':scan.format+' · '+scan.width+' × '+scan.height,'Coverage':'Full image','Detectra full frame':pct(scan.full),'Detail pass':scan.detail===null?'Not required':pct(scan.detail),'JPEG 65 comparison':scan.check===undefined?'Run the region check':pct(scan.check),'Scan time':(reused?'Previous run · ':'')+scan.ms+' ms',...scan.meta}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
  </details>
  {error&&<p role="alert" className="error">{error}</p>}
- <div className="print">{scan.name} · {scan.date} · {view} · {scan.width} × {scan.height}<br/>{Object.entries(scan.models).map(([k,v])=>k+' '+pct(v)).join(' · ')}<br/>{scan.regions&&'Tiles from top left to bottom right: '+scan.regions.map(pct).join(' · ')}<br/>{scan.check!==undefined&&'JPEG 65 comparison '+pct(scan.check)}<br/>{descriptions[view]}</div>
+ <Report scan={scan} view={view} description={descriptions[view]}/>
  </main>}
  <dialog ref={dialog} onClose={()=>setPanel('')} aria-label={panel}><div className="actions"><h2>{panel}</h2><button aria-label="Close" onClick={()=>dialog.current?.close()}><X/></button></div>
- {panel==='History'?<><p>Last 20 results in this browser. Images are never saved to history.</p>{!history.length?<p>No scans yet.</p>:<>{history.map((s,i)=><article key={i}><b>{s.name}</b><small>{s.date} · {s.coverage||'Earlier scan'}</small>{s.verdict}</article>)}<button className="pill" onClick={()=>save([])}>Clear history</button></>}</>:<>
+ {panel==='History'?<><p>Last 20 results in this browser. Images are never saved to history. Clearing history also clears the last scan cached in this tab.</p>{!history.length?<p>No scans yet.</p>:<>{history.map((s,i)=><article key={i}><b>{s.name}</b><small>{s.date} · {s.coverage||'Earlier scan'}</small>{s.verdict}</article>)}<button className="pill" onClick={()=>save([])}>Clear history</button></>}</>:<>
  <p>DeepShield estimates whether a still image was AI-generated. Drop a JPG, PNG or WebP up to {maxMiB} MiB and 25 megapixels. {hosted ? "Images are uploaded for analysis." : "Processing stays on this computer."}</p>
  <p>Both detectors check the full image. Normally Detectra contributes 60% and Guard Small 40%. For more heavily compressed JPEGs below 384 pixels on both sides, Detectra also checks the center and contributes 90% of the combined score. Use the region check under Model and region scores to compare JPEG compression.</p>
  <p>Scores above 35% and below 65% are inconclusive. The raw score is uncalibrated. Select the portrait option before uploading to see the experimental reference under Model and region scores. Small, strongly compressed JPEGs skip this check. The heatmap shows full-frame Detectra sensitivity. For an uncertain initial score, a JPEG second pass contributes 75% of the final score. If the final score switches sides at 50%, the verdict stays inconclusive.</p>
- <p>Never use a scan alone to accuse someone or verify a source. History stores filenames and results locally. Clear it under History.</p>
+ <p>The reliability flags are rules, not a confidence estimate. A 20-point JPEG shift is a caution threshold. Content Credentials are checked separately from the models. EXIF fields can be changed. Never use a scan alone to accuse someone or verify a source. History stores filenames and results locally. Clear it under History.</p>
  <a href="https://huggingface.co/s-gehring/detectra-openfake" target="_blank" rel="noreferrer">Detectra OpenFake by s-gehring · CC BY-NC 4.0</a>
  <p><a href="https://huggingface.co/Tamarillo/ai-image-forensics-guard-small" target="_blank" rel="noreferrer">Guard Small by Tamarillo · Apache 2.0</a></p>
  </>}
