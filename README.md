@@ -31,7 +31,19 @@ Choose **Heatmap** or **Compression**, then **Compare with original**. Drag the 
 
 Under **Model and region scores**, run the region check and select a score to highlight its exact crop. The four overlapping regions show what Detectra examined. A high score alone cannot locate an edit. Moving the divider and switching between loaded crops work entirely in the browser.
 
-### Reading a v2 result
+### V3 evidence and reports
+
+The reliability panel flags a short side below 224 pixels, heavy JPEG quantization, transparency, model disagreement and conflicts with the optional portrait reference. A JPEG check that changes sides at 50 or moves at least 20 points adds a warning. These are descriptive rules. No flag guarantees correctness. Use **Check regions** to obtain the JPEG comparison if the initial scan skipped it.
+
+The scanner checks embedded Content Credentials with c2pa-python. Remote manifest and online OCSP fetching are disabled. Integrity and signer trust are separate. Declared actions can include generation, AI components, capture and editing. Missing credentials are common. Editable PNG sampler settings and ComfyUI workflow hints are reported separately without returning prompts. Neither metadata nor credentials change the pixel score.
+
+**Print / Save PDF** includes the selected image view, available evidence, model scores, region results if requested, and the original file's SHA-256 fingerprint when browser Web Crypto is available. Review identifying details before sharing. The fingerprint identifies bytes, without proving authorship.
+
+The tab caches the last base result in memory by file digest and portrait setting. Repeating it skips the initial upload and inference. Optional diagnostics may upload again. Clear history or reload to discard the cache. Browser history omits credentials, EXIF and the digest.
+
+See the [v3 checks and limitations](benchmarks/V3.md) for the rejected JPEG experiment and local browser tests.
+
+### Reading a result
 
 The explanation under the verdict describes model agreement, a JPEG recheck or the reason for an inconclusive result. Invalid detector output stops the scan. Opening **Model and region scores** uses the existing result. Select **Check regions** to run the four crops. DeepShield reuses the JPEG score when the first scan already produced one.
 

@@ -1,4 +1,5 @@
 import os
+from evidence import credentials, limitations, workflow_hint
 import base64, io, threading, time
 from pathlib import Path
 import numpy as np
@@ -41,8 +42,12 @@ def spectrum_image(small):
     return Image.fromarray(np.clip((spectrum-low)*255/max(1,high-low),0,255).astype('uint8'))
 
 def maps(im, x, heat=False):
-    small = im.copy()
-    small.thumbnail((640,640))
+    # The map renderers only read the input. Avoid copying the full raster.
+    scale = min(1, 640 / max(im.size))
+    small = im if scale == 1 else im.resize(
+        tuple(max(1, round(n * scale)) for n in im.size),
+        Image.Resampling.BICUBIC, reducing_gap=2.0,
+    )
     if not heat:
         buf = io.BytesIO()
         small.save(buf, 'JPEG', quality=90)
@@ -69,8 +74,10 @@ def analyze(raw, explain=False, portrait=False):
             enhance=use_detail(src)
             compressed = compressed_portrait_input(src)
             fmt = src.format
+            notes = limitations(src)
             meta = {name:str(src.getexif()[tag])[:100] for tag,name in [(271,'Make'),(272,'Camera'),(305,'Software'),(306,'Date')] if tag in src.getexif()}
             im = rgb(src)
+            workflow = workflow_hint(src) if not explain or explain == "false" else None
     except (ValueError,TypeError,OSError,SyntaxError,Image.DecompressionBombError):
         raise HTTPException(422,'Choose a valid JPG, PNG or WebP image.')
     if explain=='signal':
@@ -85,7 +92,11 @@ def analyze(raw, explain=False, portrait=False):
             tiny=enhance and max(im.size) <= 128,
         )
     pred["explanation"] = explain_verdict(pred)
-    return dict(**pred,format=fmt,width=im.width,height=im.height,meta=meta,
+    source = credentials(raw, fmt)
+    if workflow:
+        source["workflow"] = workflow
+    return dict(**pred, credentials=source, limitations=notes,
+                format=fmt,width=im.width,height=im.height,meta=meta,
                 ms=round(1000*(time.perf_counter()-start)))
 
 @app.post('/api/scan')
