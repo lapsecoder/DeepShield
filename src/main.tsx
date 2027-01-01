@@ -1,3 +1,4 @@
+import {Preview,RegionInspector,type RegionBox} from './Inspection'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowLeft,ArrowDownToLine,ArrowUpFromLine,LockKeyhole,Plus,X,LoaderCircle} from 'lucide-react'
@@ -7,7 +8,7 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 
 type Uncertainty = {compressed?:boolean, score:number, labels:string[]}
-type Scan={explanation?:string,disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[]}
+type Scan={explanation?:string,disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[],regionBoxes?:RegionBox[]}
 const hosted = !['localhost','127.0.0.1'].includes(location.hostname)
 const maxMiB = hosted ? 4 : 10
 const key='deepshield.history.v1'
@@ -107,7 +108,8 @@ function App(){
  </main>:<main className="result">
  <div className="actions"><button onClick={reset}><ArrowLeft/>New scan</button><button onClick={()=>window.print()}>Print / Save PDF <ArrowDownToLine/></button></div>
  <div className="views" role="group" aria-label="Forensic views">{['Original',...Object.keys(descriptions)].map(k=><button key={k} disabled={!!busy} aria-pressed={view===k} onClick={()=>inspect(k)}>{k}</button>)}</div>
- <img className="preview" src={maps[view]||url} alt={view+' — '+scan.name}/>
+ <Preview key={view} url={url} image={maps[view]||url} view={view}
+          name={scan.name} width={scan.width} height={scan.height}/>
  <div role="status" className="caption">{busy?<><LoaderCircle className="spin"/>{busy}</>:<>{view==='Heatmap'&&<span className="legend"/>}{descriptions[view]}</>}</div>
  <div className="assessment"><div><strong>MODEL ASSESSMENT</strong><h2>{scan.verdict}</h2></div></div>
  <p className="note">{scan.explanation || scan.reason || 'Experimental result. A low score cannot verify authenticity.'}</p>
@@ -128,7 +130,10 @@ function App(){
  <div><strong>INITIAL MODEL SCORES</strong><small>{scan.enhanced?"JPEG detail pass · 90 / 10":"Full image · 60 / 40"}</small>
  {Object.entries(scan.models).map(([name,n])=><div className="modelrow" key={name}><span>{name}</span><b>{pct(n)}</b><meter min={0} max={1} value={n} aria-label={name}/></div>)}</div>
  <div><strong>OVERLAPPING REGIONS</strong>
- {scan.regions?<div className="regions">{scan.regions.map((n,i)=><div key={i}><small>{['Top left','Top right','Bottom left','Bottom right'][i]}</small><b>{pct(n)}</b></div>)}</div>:<button disabled={!!busy} onClick={inspectRegions}>{busy||(scan.check===undefined?'Check regions and JPEG':'Check regions')}</button>}</div>
+ {scan.regions && scan.regionBoxes ?
+  <RegionInspector scores={scan.regions} boxes={scan.regionBoxes} url={url}
+                   width={scan.width} height={scan.height}/>
+  :<button disabled={!!busy} onClick={inspectRegions}>{busy||(scan.check===undefined?'Check regions and JPEG':'Check regions')}</button>}</div>
  </div>
  {scan.check!==undefined&&<div className="compare">
  <strong>JPEG COMPARISON</strong>
@@ -136,7 +141,7 @@ function App(){
  <div className="jpegPair"><span>Original <b>{pct(scan.original ?? scan.ai)}</b></span><span>JPEG 65 <b>{pct(scan.check)}</b></span></div>
  <p>{((scan.original ?? scan.ai)>=.5)!==(scan.check>=.5)?'Compression moved the score across the midpoint. Treat this result with caution.':('Recompressing at the same size changed the score by '+(100*Math.abs((scan.original ?? scan.ai)-scan.check)).toFixed(1)+' percentage points.')}</p>
  </div>}
- {scan.regions && <p className="note">Each region covers 60% of the width and height. Detectra checks each region separately. These scores do not change the verdict or locate edits.</p>}
+ {scan.regions && <p className="note">Select a score to see the exact crop Detectra checked. The four crops overlap. A high regional score cannot pinpoint an edit or change the verdict.</p>}
  </details>
  <details><summary>Image details <Plus/></summary>
  <dl>{Object.entries({'File':scan.name,'Scanned':scan.date,'Image':scan.format+' · '+scan.width+' × '+scan.height,'Coverage':'Full image','Detectra full frame':pct(scan.full),'Detail pass':scan.detail===null?'Not required':pct(scan.detail),'JPEG 65 comparison':scan.check===undefined?'Run the region check':pct(scan.check),'Scan time':scan.ms+' ms',...scan.meta}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

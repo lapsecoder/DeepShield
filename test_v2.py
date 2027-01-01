@@ -14,7 +14,12 @@ class ScanTests(unittest.TestCase):
     def test_region_only_skips_jpeg(self):
         with patch("app.margin", return_value=0), patch("app.compare_jpeg") as jpeg:
             result = diagnostics(Image.new("RGB", (256, 256)), include_jpeg=False)
-            self.assertEqual(result, {"regions": [0.5] * 4})
+            self.assertEqual(result["regions"], [0.5] * 4)
+            self.assertNotIn("check", result)
+            self.assertEqual(result["regionBoxes"], [
+                (0, 0, 154, 154), (102, 0, 256, 154),
+                (0, 102, 154, 256), (102, 102, 256, 256),
+            ])
             jpeg.assert_not_called()
 
     def test_failed_inference_does_not_return_a_verdict(self):

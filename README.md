@@ -25,6 +25,12 @@ Open **http://127.0.0.1:8765** and drop in a still JPEG, PNG or WebP. The app ac
 
 The app combines two pretrained detectors over the whole image. Small compressed JPEGs receive an additional detail pass. Uncertain scores trigger a second scan after JPEG recompression. The results page includes a sensitivity heatmap, frequency spectrum, compression differences and overlapping regional scores. An inconclusive verdict means the detector could not determine the source. A low score cannot verify authenticity.
 
+### Compare forensic views
+
+Choose **Heatmap** or **Compression**, then **Compare with original**. Drag the divider or focus it and use the arrow keys. The original appears on the left. **Full view** restores the diagnostic image. Print and PDF use the full selected view. Frequency uses a separate coordinate system and stays full-screen within the preview.
+
+Under **Model and region scores**, run the region check and select a score to highlight its exact crop. The four overlapping regions show what Detectra examined. A high score alone cannot locate an edit. Moving the divider and switching between loaded crops work entirely in the browser.
+
 ### Reading a v2 result
 
 The explanation under the verdict describes model agreement, a JPEG recheck or the reason for an inconclusive result. Invalid detector output stops the scan. Opening **Model and region scores** uses the existing result. Select **Check regions** to run the four crops. DeepShield reuses the JPEG score when the first scan already produced one.

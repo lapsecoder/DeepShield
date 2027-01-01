@@ -20,8 +20,9 @@ from routing import assess, use_detail, compare_jpeg
 from forensic import InvalidModelOutput, detectra_margin as margin, detectra_tensor, load, sigmoid
 
 def diagnostics(im, *, include_jpeg=True):
-    regions=[float(sigmoid(margin(detectra_tensor(im.crop(box))))) for box in tiles.boxes(*im.size)]
-    result = {"regions": regions}
+    boxes = tiles.boxes(*im.size)
+    regions = [float(sigmoid(margin(detectra_tensor(im.crop(box))))) for box in boxes]
+    result = {"regions": regions, "regionBoxes": boxes}
     if include_jpeg:
         result["check"] = compare_jpeg(im)
     return result
