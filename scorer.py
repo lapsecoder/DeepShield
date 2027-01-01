@@ -1,5 +1,7 @@
 """Frozen DeepShield classifier. Only pixels enter the models."""
-import json,io
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from PIL import Image,ImageOps
@@ -25,8 +27,19 @@ def verdict(p):
     if p<=.35:return 'Low AI signal'
     return 'Inconclusive'
 
+# Each local ONNX session uses four threads. Keep constrained hosts sequential.
+parallel = not os.getenv("VERCEL") and (os.cpu_count() or 1) >= 8
+worker = ThreadPoolExecutor(max_workers=1) if parallel else None
+
+
+def guard_score(im):
+    return float(f.sigmoid(f.small_margin(f.small_tensor(im))))
+
+
 def classify(im):
-    wide=float(f.sigmoid(f.detectra_margin(f.detectra_tensor(im))))
-    small=float(f.sigmoid(f.small_margin(f.small_tensor(im))))
+    im.load()
+    pending = worker.submit(guard_score, im) if worker else None
+    wide = float(f.sigmoid(f.detectra_margin(f.detectra_tensor(im))))
+    small = pending.result() if pending else guard_score(im)
     p=float(f.combine(dict(wide=wide,small=small,tile=0,detectra=0,gpt=0,peak=0),policy()))
     return dict(ai=p,models={'Detectra':wide,'Guard Small':small},verdict=verdict(p))

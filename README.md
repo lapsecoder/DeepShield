@@ -25,6 +25,10 @@ Open **http://127.0.0.1:8765** and drop in a still JPEG, PNG or WebP. The app ac
 
 The app combines two pretrained detectors over the whole image. Small compressed JPEGs receive an additional detail pass. Uncertain scores trigger a second scan after JPEG recompression. The results page includes a sensitivity heatmap, frequency spectrum, compression differences and overlapping regional scores. An inconclusive verdict means the detector could not determine the source. A low score cannot verify authenticity.
 
+### Reading a v2 result
+
+The explanation under the verdict describes model agreement, a JPEG recheck or the reason for an inconclusive result. Invalid detector output stops the scan. Opening **Model and region scores** uses the existing result. Select **Check regions** to run the four crops. DeepShield reuses the JPEG score when the first scan already produced one.
+
 ### Optional portrait check
 
 For a portrait, select **This is a portrait** before choosing, dropping or pasting an image. The option resets after a successful scan. Under **Model and region scores**, compare the detectors and inspect the experimental prediction set. It can contain one label, both labels or neither. The reference score describes a comparison with real and StyleGAN portraits. It cannot establish authenticity.
@@ -61,6 +65,17 @@ python -m evaluation.report_sdxl
 ~~~
 
 See the [evaluation guide](benchmarks/README.md) for split definitions, calibration assumptions, metrics, collection commands and limitations.
+
+## Local CPU performance
+
+On local machines with at least eight logical processors, the two four-thread ONNX sessions can run concurrently. Smaller hosts and Vercel use the sequential path. Compare the two paths using the same files with `python -m evaluation.scan_speed <folder> --limit 6`. Each source is also tested as a 256 px JPEG at quality 35. The benchmark warms the models, alternates order and checks every response field except elapsed time.
+
+| Local regression subset | Paired inputs | Sequential median | Parallel median |
+| --- | ---: | ---: | ---: |
+| Generated | 12 | 501 ms | 381 ms |
+| Real | 12 | 617 ms | 487 ms |
+
+These are warm local timings from six source files per class in the historical mixed test folder. They exclude network and startup time. All 24 response pairs matched. This check measures performance and output parity only.
 
 ## Model credits
 
