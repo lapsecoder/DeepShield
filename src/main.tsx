@@ -7,7 +7,7 @@ import '@fontsource/instrument-serif/latin-400-italic.css'
 import './style.css'
 
 type Uncertainty = {compressed?:boolean, score:number, labels:string[]}
-type Scan={disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[]}
+type Scan={explanation?:string,disagree?:boolean,compressionWarning?:string,detectorGap?:number,uncertainty?:Uncertainty,original?:number,reason?:string,coverage?:string,name:string,date:string,ai:number,check?:number,full:number,detail:number|null,enhanced:boolean,verdict:string,width:number,height:number,format:string,meta:Record<string,string>,ms:number,models:Record<string,number>,regions?:number[]}
 const hosted = !['localhost','127.0.0.1'].includes(location.hostname)
 const maxMiB = hosted ? 4 : 10
 const key='deepshield.history.v1'
@@ -19,7 +19,11 @@ const descriptions:Record<string,string>={
 }
 async function send(file:File,explain='false',portrait=false){
  const r=await fetch('/api/scan?explain='+explain+'&portrait='+portrait,{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}})
- if(!r.ok)throw Error(r.status===500?'Analysis unavailable. Check the local server.':(await r.json()).detail)
+ if(!r.ok){
+  const body=await r.json().catch(()=>null)
+  if(r.status===413)throw Error('Choose a file up to '+maxMiB+' MiB.')
+  throw Error(typeof body?.detail==='string'?body.detail:'Analysis unavailable. Please retry.')
+ }
  return r.json()
 }
 function App(){
@@ -47,7 +51,7 @@ function App(){
   try{
    const data:Scan=await send(file,'false',portrait)
    if(id!==task.current)return
-   const row={...data,coverage:data.original!==undefined?'JPEG second pass · v5':data.enhanced?'JPEG detail · v5':'Full image · v5',name:file.name,date:new Date().toLocaleString()}
+   const row={...data,coverage:data.original!==undefined?'JPEG second pass':data.enhanced?'JPEG detail':'Full image',name:file.name,date:new Date().toLocaleString()}
    setPortrait(false)
    source.current=file
    setUrl(URL.createObjectURL(file));setScan(row)
@@ -58,9 +62,9 @@ function App(){
  async function inspectRegions(){
   if(!source.current||!scan||scan.regions||busy)return
   const id=task.current
-  setError('');setBusy('Checking four regions and JPEG compression…')
+  setError('');setBusy(scan.check===undefined?'Checking four regions and JPEG compression…':'Checking four regions…')
   try{
-   const result=await send(source.current,'tiles')
+   const result=await send(source.current,scan.check===undefined?'tiles':'regions')
    if(id===task.current)setScan({...scan,...result})
   }catch(e){if(id===task.current)setError((e as Error).message)}
   finally{if(id===task.current)setBusy('')}
@@ -106,11 +110,13 @@ function App(){
  <img className="preview" src={maps[view]||url} alt={view+' — '+scan.name}/>
  <div role="status" className="caption">{busy?<><LoaderCircle className="spin"/>{busy}</>:<>{view==='Heatmap'&&<span className="legend"/>}{descriptions[view]}</>}</div>
  <div className="assessment"><div><strong>MODEL ASSESSMENT</strong><h2>{scan.verdict}</h2></div></div>
- <p className="note">{scan.reason || (scan.verdict==='Inconclusive'?'DeepShield could not determine whether this image was AI-generated.':'Experimental result. Real photos can trigger a high score, and a low score cannot verify authenticity.')}</p>
+ <p className="note">{scan.explanation || scan.reason || 'Experimental result. A low score cannot verify authenticity.'}</p>
+ {scan.uncertainty && scan.verdict!=='Inconclusive' && (scan.uncertainty.labels.length!==1 || scan.uncertainty.labels[0] !== (scan.ai>=.5?'AI':'Human')) &&
+  <p className="note">The experimental portrait check could not confirm this verdict. See Model and region scores.</p>}
  {scan.compressionWarning && <p className="note">{scan.compressionWarning}</p>}
- <details onToggle={e=>{if(e.currentTarget.open)void inspectRegions()}}>
+ <details>
  <summary>Model and region scores <Plus/></summary>
- <p>Combined model score: {(scan.ai*100).toFixed(2)} / 100. This score measures the detector response. It does not give the probability that the image is AI-generated.</p>
+ <p>Combined score: {(scan.ai*100).toFixed(2)} / 100. A score up to 35 is low and 65 or above is high. This measures model response. It cannot establish the probability of AI generation.</p>
  {scan.detectorGap!==undefined && <p>Initial detectors {scan.disagree?'lean in opposite directions':'lean the same way'} · {(scan.detectorGap*100).toFixed(1)} points apart.</p>}
  {scan.uncertainty && <div className="note">
  <p>{scan.uncertainty.compressed ? 'Compressed portrait reference' : 'Portrait-calibrated score'} · {(scan.uncertainty.score*100).toFixed(1)} / 100<br/>
@@ -119,20 +125,21 @@ function App(){
  <p>Experimental portrait reference only. The set shows which labels pass a statistical check on real and StyleGAN faces. It can miss the correct label, especially on other image types. The score is not a probability of authenticity.</p>
  </div>}
  <div className="breakdown">
- <div><strong>MODEL SCORES</strong><small>{scan.enhanced?"JPEG detail pass · 90 / 10":"Full image · 60 / 40"}</small>
+ <div><strong>INITIAL MODEL SCORES</strong><small>{scan.enhanced?"JPEG detail pass · 90 / 10":"Full image · 60 / 40"}</small>
  {Object.entries(scan.models).map(([name,n])=><div className="modelrow" key={name}><span>{name}</span><b>{pct(n)}</b><meter min={0} max={1} value={n} aria-label={name}/></div>)}</div>
  <div><strong>OVERLAPPING REGIONS</strong>
- {scan.regions?<div className="regions">{scan.regions.map((n,i)=><div key={i}><small>{['Top left','Top right','Bottom left','Bottom right'][i]}</small><b>{pct(n)}</b></div>)}</div>:<button disabled={!!busy} onClick={inspectRegions}>{busy||"Check regions"}</button>}</div>
+ {scan.regions?<div className="regions">{scan.regions.map((n,i)=><div key={i}><small>{['Top left','Top right','Bottom left','Bottom right'][i]}</small><b>{pct(n)}</b></div>)}</div>:<button disabled={!!busy} onClick={inspectRegions}>{busy||(scan.check===undefined?'Check regions and JPEG':'Check regions')}</button>}</div>
  </div>
  {scan.check!==undefined&&<div className="compare">
  <strong>JPEG COMPARISON</strong>
+ <p>{scan.original!==undefined?'The verdict uses 25% of the first score and 75% of the JPEG score.':'This optional check shows sensitivity to compression.'}</p>
  <div className="jpegPair"><span>Original <b>{pct(scan.original ?? scan.ai)}</b></span><span>JPEG 65 <b>{pct(scan.check)}</b></span></div>
- <p>{((scan.original ?? scan.ai)>=.5)!==(scan.check>=.5)?'Compression crossed the 50% cutoff. Treat this result with caution.':('Recompressing at the same size changed the score by '+(100*Math.abs((scan.original ?? scan.ai)-scan.check)).toFixed(1)+' percentage points.')}</p>
+ <p>{((scan.original ?? scan.ai)>=.5)!==(scan.check>=.5)?'Compression moved the score across the midpoint. Treat this result with caution.':('Recompressing at the same size changed the score by '+(100*Math.abs((scan.original ?? scan.ai)-scan.check)).toFixed(1)+' percentage points.')}</p>
  </div>}
- <p className="note">Each region covers 60% of the width and height. Detectra checks each region separately. These scores do not change the verdict or locate edits.</p>
+ {scan.regions && <p className="note">Each region covers 60% of the width and height. Detectra checks each region separately. These scores do not change the verdict or locate edits.</p>}
  </details>
  <details><summary>Image details <Plus/></summary>
- <dl>{Object.entries({'File':scan.name,'Scanned':scan.date,'Image':scan.format+' · '+scan.width+' × '+scan.height,'Coverage':'Full image','Detectra full frame':pct(scan.full),'Detail pass':scan.detail===null?'Not required':pct(scan.detail),'JPEG 65 comparison':scan.check===undefined?'Open model and region scores':pct(scan.check),'Scan time':scan.ms+' ms',...scan.meta}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+ <dl>{Object.entries({'File':scan.name,'Scanned':scan.date,'Image':scan.format+' · '+scan.width+' × '+scan.height,'Coverage':'Full image','Detectra full frame':pct(scan.full),'Detail pass':scan.detail===null?'Not required':pct(scan.detail),'JPEG 65 comparison':scan.check===undefined?'Run the region check':pct(scan.check),'Scan time':scan.ms+' ms',...scan.meta}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
  </details>
  {error&&<p role="alert" className="error">{error}</p>}
  <div className="print">{scan.name} · {scan.date} · {view} · {scan.width} × {scan.height}<br/>{Object.entries(scan.models).map(([k,v])=>k+' '+pct(v)).join(' · ')}<br/>{scan.regions&&'Tiles from top left to bottom right: '+scan.regions.map(pct).join(' · ')}<br/>{scan.check!==undefined&&'JPEG 65 comparison '+pct(scan.check)}<br/>{descriptions[view]}</div>
@@ -140,7 +147,7 @@ function App(){
  <dialog ref={dialog} onClose={()=>setPanel('')} aria-label={panel}><div className="actions"><h2>{panel}</h2><button aria-label="Close" onClick={()=>dialog.current?.close()}><X/></button></div>
  {panel==='History'?<><p>Last 20 results in this browser. Images are never saved to history.</p>{!history.length?<p>No scans yet.</p>:<>{history.map((s,i)=><article key={i}><b>{s.name}</b><small>{s.date} · {s.coverage||'Earlier scan'}</small>{s.verdict}</article>)}<button className="pill" onClick={()=>save([])}>Clear history</button></>}</>:<>
  <p>DeepShield estimates whether a still image was AI-generated. Drop a JPG, PNG or WebP up to {maxMiB} MiB and 25 megapixels. {hosted ? "Images are uploaded for analysis." : "Processing stays on this computer."}</p>
- <p>Both detectors check the full image. Normally Detectra contributes 60% and Guard Small 40%. For more heavily compressed JPEGs below 384 pixels on both sides, Detectra also checks the center and contributes 90% of the combined score. Expand model and region scores to see how the result changes after JPEG compression.</p>
+ <p>Both detectors check the full image. Normally Detectra contributes 60% and Guard Small 40%. For more heavily compressed JPEGs below 384 pixels on both sides, Detectra also checks the center and contributes 90% of the combined score. Use the region check under Model and region scores to compare JPEG compression.</p>
  <p>Scores above 35% and below 65% are inconclusive. The raw score is uncalibrated. Select the portrait option before uploading to see the experimental reference under Model and region scores. Small, strongly compressed JPEGs skip this check. The heatmap shows full-frame Detectra sensitivity. For an uncertain initial score, a JPEG second pass contributes 75% of the final score. If the final score switches sides at 50%, the verdict stays inconclusive.</p>
  <p>Never use a scan alone to accuse someone or verify a source. History stores filenames and results locally. Clear it under History.</p>
  <a href="https://huggingface.co/s-gehring/detectra-openfake" target="_blank" rel="noreferrer">Detectra OpenFake by s-gehring · CC BY-NC 4.0</a>

@@ -15,14 +15,16 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1','localhost','testserver', *([os.environ.get('VERCEL_URL',''),os.environ.get('VERCEL_PROJECT_PRODUCTION_URL',''),'deepshield-portfolio-demo.vercel.app','deepshield-lapsecoder.vercel.app'] if os.environ.get('VERCEL') else [])])
 lock = threading.Lock()
 from scorer import verdict, rgb
-from reliability import annotate, compressed_portrait_input
+from reliability import annotate, compressed_portrait_input, explain_verdict
 from routing import assess, use_detail, compare_jpeg
-from forensic import detectra_margin as margin, detectra_tensor, load, sigmoid
+from forensic import InvalidModelOutput, detectra_margin as margin, detectra_tensor, load, sigmoid
 
-def diagnostics(im):
+def diagnostics(im, *, include_jpeg=True):
     regions=[float(sigmoid(margin(detectra_tensor(im.crop(box))))) for box in tiles.boxes(*im.size)]
-    check=compare_jpeg(im)
-    return dict(regions=regions,check=check)
+    result = {"regions": regions}
+    if include_jpeg:
+        result["check"] = compare_jpeg(im)
+    return result
 
 def encode(im):
     buf = io.BytesIO()
@@ -75,12 +77,13 @@ def analyze(raw, explain=False, portrait=False):
     with lock:
         if explain=='heat':
             return maps(im,detectra_tensor(im),True)
-        if explain=='tiles':
-            return diagnostics(im)
+        if explain in ('tiles', 'regions'):
+            return diagnostics(im, include_jpeg=explain == 'tiles')
         pred = annotate(
             assess(im, enhance), portrait=portrait, compressed=compressed,
             tiny=enhance and max(im.size) <= 128,
         )
+    pred["explanation"] = explain_verdict(pred)
     return dict(**pred,format=fmt,width=im.width,height=im.height,meta=meta,
                 ms=round(1000*(time.perf_counter()-start)))
 
@@ -93,7 +96,10 @@ async def scan(request:Request, explain:str='false', portrait:bool=False):
         if len(raw)+len(chunk)>LIMIT:
             raise HTTPException(413,f'Choose a file up to {LIMIT // 1024**2} MiB.')
         raw.extend(chunk)
-    return await run_in_threadpool(analyze, raw, explain, portrait)
+    try:
+        return await run_in_threadpool(analyze, raw, explain, portrait)
+    except InvalidModelOutput as exc:
+        raise HTTPException(503, 'A detector returned an invalid score. Please retry.') from exc
 
 app.mount('/',StaticFiles(directory=ROOT/'dist', html=True,check_dir=False))
 

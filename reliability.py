@@ -82,3 +82,31 @@ def annotate(result, *, portrait=False, tiny=False, compressed=False):
         }[len(labels)]
         result["verdict"] = UNCLEAR
     return result
+
+
+def explain_verdict(result):
+    """Describe the scoring path, without inferring how the image was made."""
+    if result.get("reason"):
+        return result["reason"]
+    if result["verdict"] == UNCLEAR:
+        return "The combined score falls between the two decision thresholds."
+
+    high = result["verdict"] == "AI signal detected"
+    direction = "high" if high else "low"
+    if "original" in result:
+        return (
+            "The first scan was uncertain. After a second check on a JPEG copy, "
+            f"the combined score reached the {direction} AI signal range."
+        )
+
+    detectra = result["models"]["Detectra"]
+    guard = result["models"]["Guard Small"]
+    if (detectra >= .5) != (guard >= .5):
+        leading = "Detectra" if (detectra >= .5) == high else "Guard Small"
+        return (
+            f"The models disagree. {leading} pulled the weighted score into the "
+            f"{direction} AI signal range. Treat this result with caution."
+        )
+    if high:
+        return "Both models leaned toward AI generation. Real photos can also trigger a high score."
+    return "Both models found a low AI signal. This cannot verify the image’s origin."

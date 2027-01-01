@@ -39,9 +39,17 @@ def load(key):
     opt.intra_op_num_threads=2 if os.environ.get("VERCEL") else 4
     return ort.InferenceSession(str(path),opt,providers=['CPUExecutionProvider'])
 
+class InvalidModelOutput(RuntimeError):
+    """The detector produced a non-finite value."""
+
+
 def forward(key,x):
     s=load(key)
-    return s.run(None,{s.get_inputs()[0].name:np.ascontiguousarray(x.transpose(2,0,1)[None],dtype='float32')})[0].ravel()
+    tensor = np.ascontiguousarray(x.transpose(2, 0, 1)[None], dtype='float32')
+    values = s.run(None, {s.get_inputs()[0].name: tensor})[0].ravel()
+    if not np.isfinite(values).all():
+        raise InvalidModelOutput(key)
+    return values
 
 def small_tensor(im):
     return np.asarray(im.resize((224,224),Image.Resampling.BILINEAR),dtype='float32')/127.5-1
